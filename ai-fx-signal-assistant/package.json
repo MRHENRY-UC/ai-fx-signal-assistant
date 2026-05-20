@@ -1,0 +1,20 @@
+{
+  "name": "ai-fx-signal-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "docker-compose up --build",
+    "dev:web": "cd apps/web && npm run dev",
+    "dev:api": "cd services/api && npm run dev",
+    "build": "npm run build --workspaces",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  }
+}

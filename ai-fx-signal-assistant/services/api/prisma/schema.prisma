@@ -1,0 +1,192 @@
+// ============================================================
+// Prisma Schema — FX Signal Assistant
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Users ──────────────────────────────────────────────────
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  name         String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  settings     UserSettings?
+  signals      Signal[]
+  journalEntries JournalEntry[]
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+// ── User Settings ──────────────────────────────────────────
+model UserSettings {
+  id                   String   @id @default(uuid())
+  userId               String   @unique
+  riskLevel            RiskLevel @default(MEDIUM)
+  favoritePairs        String[]
+  favoriteTimeframes   String[]
+  scanIntervalMinutes  Int      @default(15)
+  emailNotifications   Boolean  @default(false)
+  pushNotifications    Boolean  @default(false)
+  webPushSubscription  Json?
+  updatedAt            DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+// ── FX Pairs ───────────────────────────────────────────────
+model FxPair {
+  symbol        String  @id
+  displayName   String
+  baseCurrency  String
+  quoteCurrency String
+  pipSize       Float
+  isActive      Boolean @default(true)
+
+  candles Candle[]
+
+  @@map("fx_pairs")
+}
+
+// ── OHLC Candles ───────────────────────────────────────────
+model Candle {
+  id        String   @id @default(uuid())
+  pair      String
+  timeframe String
+  time      DateTime
+  open      Float
+  high      Float
+  low       Float
+  close     Float
+  volume    Float?
+  provider  String   @default("mock")
+  createdAt DateTime @default(now())
+
+  fxPair FxPair @relation(fields: [pair], references: [symbol])
+
+  @@unique([pair, timeframe, time])
+  @@index([pair, timeframe, time])
+  @@map("candles")
+}
+
+// ── Signals ────────────────────────────────────────────────
+model Signal {
+  id              String       @id @default(uuid())
+  userId          String
+  pair            String
+  timeframe       String
+  strategy        String
+  direction       Direction
+  entry           Float
+  stopLoss        Float
+  takeProfit      Float
+  rrRatio         Float
+  indicators      Json
+  reasons         String[]
+  confidenceScore Float
+  riskLevel       RiskLevel
+  status          SignalStatus @default(NEW)
+  aiExplanation   String       @default("")
+  disclaimer      String
+  modelVersion    String
+  llmPrompt       String?
+  llmResponse     String?
+  expiresAt       DateTime?
+  confirmedAt     DateTime?
+  ignoredAt       DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  journalEntry   JournalEntry?
+
+  @@index([userId, status])
+  @@index([userId, pair])
+  @@index([createdAt])
+  @@map("signals")
+}
+
+// ── Journal ────────────────────────────────────────────────
+model JournalEntry {
+  id        String   @id @default(uuid())
+  userId    String
+  signalId  String   @unique
+  action    JournalAction
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  signal Signal @relation(fields: [signalId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("journal_entries")
+}
+
+// ── Audit Logs ─────────────────────────────────────────────
+model AuditLog {
+  id           String   @id @default(uuid())
+  userId       String?
+  event        String
+  payload      Json
+  modelVersion String?
+  createdAt    DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([event])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ── Scan Runs ──────────────────────────────────────────────
+model ScanRun {
+  id             String   @id @default(uuid())
+  pairs          String[]
+  timeframes     String[]
+  strategies     String[]
+  signalsFound   Int      @default(0)
+  durationMs     Float
+  errors         String[]
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("scan_runs")
+}
+
+// ── Enums ──────────────────────────────────────────────────
+enum Direction {
+  BUY
+  SELL
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum SignalStatus {
+  NEW
+  CONFIRMED
+  IGNORED
+  EXPIRED
+}
+
+enum JournalAction {
+  CONFIRMED
+  IGNORED
+}
